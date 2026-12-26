@@ -2,6 +2,7 @@ package goed2k
 
 import (
 	"fmt"
+	"net"
 	"sync"
 	"testing"
 
@@ -43,5 +44,28 @@ func TestKadNodeConcurrentRunningTraversals(t *testing.T) {
 		}
 	}()
 
+	wg.Wait()
+}
+
+func TestKadTrackerTickAddNodeConcurrent(t *testing.T) {
+	tracker := NewDHTTracker(0, 0)
+	addr, err := net.ResolveUDPAddr("udp", "1.2.3.4:4672")
+	if err != nil {
+		t.Fatalf("resolve addr: %v", err)
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 2000; i++ {
+			tracker.AddNode(addr)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 2000; i++ {
+			tracker.node.tick()
+		}
+	}()
 	wg.Wait()
 }
