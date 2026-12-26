@@ -2,6 +2,7 @@ package goed2k
 
 import (
 	"net"
+	"sync"
 	"time"
 
 	"github.com/monkeyWie/goed2k/protocol"
@@ -10,6 +11,7 @@ import (
 
 type kadNodeImpl struct {
 	tracker                  *DHTTracker
+	mu                       sync.Mutex
 	running                  map[string]*kadTraversal
 	initialBootstrapRequired bool
 }
@@ -45,6 +47,8 @@ func (n *kadNodeImpl) addTraversal(t *kadTraversal) bool {
 		return false
 	}
 	key := t.key()
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	if _, exists := n.running[key]; exists {
 		return false
 	}
@@ -56,7 +60,37 @@ func (n *kadNodeImpl) removeTraversal(t *kadTraversal) {
 	if n == nil || t == nil {
 		return
 	}
-	delete(n.running, t.key())
+	key := t.key()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.running, key)
+}
+
+func (n *kadNodeImpl) runningCount() int {
+	if n == nil {
+		return 0
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.running)
+}
+
+func (n *kadNodeImpl) initialBootstrap() bool {
+	if n == nil {
+		return false
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.initialBootstrapRequired
+}
+
+func (n *kadNodeImpl) setInitialBootstrapRequired(required bool) {
+	if n == nil {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.initialBootstrapRequired = required
 }
 
 func (n *kadNodeImpl) addRouterNode(addr *net.UDPAddr) {
@@ -174,8 +208,8 @@ func (n *kadNodeImpl) tick() {
 	}
 
 	live, replacements := n.tracker.table.Size()
-	if len(n.running) == 0 && n.initialBootstrapRequired && live > 0 && replacements < 10 {
-		n.initialBootstrapRequired = false
+	if n.runningCount() == 0 && n.initialBootstrap() && live > 0 && replacements < 10 {
+		n.setInitialBootstrapRequired(false)
 		seeds := n.tracker.knownNodesLocked(false)
 		addrs := make([]*net.UDPAddr, 0, len(seeds))
 		for _, node := range seeds {

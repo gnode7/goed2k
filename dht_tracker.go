@@ -606,8 +606,8 @@ func (t *DHTTracker) Status() DHTStatus {
 		ListenPort:       t.listenPort,
 	}
 	if t.node != nil {
-		status.RunningTraversals = len(t.node.running)
-		status.InitialBootstrap = t.node.initialBootstrapRequired
+		status.RunningTraversals = t.node.runningCount()
+		status.InitialBootstrap = t.node.initialBootstrap()
 	}
 	status.Bootstrapped = live > 0
 	if t.storagePoint != nil {
@@ -712,7 +712,7 @@ func (t *DHTTracker) ApplyState(state *ClientDHTState) error {
 	}
 	if t.node != nil {
 		live, _ := t.table.Size()
-		t.node.initialBootstrapRequired = live == 0
+		t.node.setInitialBootstrapRequired(live == 0)
 	}
 	return nil
 }
